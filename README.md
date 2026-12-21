@@ -34,6 +34,19 @@ cargo run
 
 Le jeu lancé est `roms/dinorun.ch8` (chemin dans `src/main.rs`). `Échap` ferme la fenêtre.
 
+## Version web
+
+Jouer dans le navigateur : **https://u5398446195-cell.github.io/CHIP-8/**
+
+La machine (`chip.rs`) est compilée en WebAssembly (`wasm32-unknown-unknown`) et une page HTML l'affiche dans un canvas. Pas besoin d'Emscripten : minifb n'est utilisé que pour la version bureau.
+
+Recompiler la version web après une modification :
+
+```bash
+sh build_web.sh
+python3 -m http.server -d docs 8000   # tester sur http://localhost:8000
+```
+
 ## ROMs
 
 | Fichier | Contenu |
@@ -70,9 +83,12 @@ A 0 B F         W X C V
 
 ```
 src/
-├── main.rs     → crée la machine, charge la ROM, ouvre la fenêtre
+├── main.rs     → version bureau : crée la machine, charge la ROM, ouvre la fenêtre
+├── window.rs   → la fenêtre (minifb) agrandie × 8, le clavier et les timers
+├── lib.rs      → la machine, partagée entre la version bureau et la version web
 ├── chip.rs     → la machine : mémoire, registres, police, fetch / execute
-└── window.rs   → la fenêtre (minifb) agrandie × 8, le clavier et les timers
+└── web.rs      → version web : fonctions appelées par JavaScript (docs/index.html)
+docs/           → la page web (GitHub Pages) + chip_8.wasm + la ROM
 ```
 
 ## À faire

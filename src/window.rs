@@ -1,6 +1,6 @@
 use minifb::{Key, Scale, Window, WindowOptions};
 
-use crate::chip::Chipe;
+use chip_8::chip::Chipe;
 
 const WIDTH: usize = 64;
 const HEIGHT: usize = 32;

@@ -1,0 +1,3 @@
+# Version web (WebAssembly) : `cargo web`, ou `sh build_web.sh` qui copie aussi le .wasm dans docs/
+[alias]
+web = "build --lib --release --target wasm32-unknown-unknown"

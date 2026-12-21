@@ -58,11 +58,14 @@ impl Chipe {
 
 pub fn load_rom(&mut self, path: &str) {
     let rom = std::fs::read(path).expect("Impossible de lire la ROM");
+    self.load_bytes(&rom);
+}
 
-    for (i, &byte) in rom.iter().enumerate() {
+// Charge une ROM déjà en mémoire (utilisé par la version web, qui n'a pas de fichiers)
+pub fn load_bytes(&mut self, rom: &[u8]) {
+    for (i, &byte) in rom.iter().take(4096 - 0x200).enumerate() {
         self.memory[0x200 + i] = byte;
     }
-    
 }
 
 pub fn fetch(&mut self) -> u16 {

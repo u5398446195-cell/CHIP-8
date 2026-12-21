@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CHIP-8 emulator</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 24px 16px;
+      background: #000; color: #d4d4d4;
+      font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+    }
+    h1 { margin: 0; font-size: 28px; color: #fff; letter-spacing: 2px; }
+    canvas {
+      width: min(640px, 100%); aspect-ratio: 2 / 1;
+      image-rendering: pixelated; border: 4px solid #333;
+      touch-action: none; outline: none;
+    }
+    canvas:focus { border-color: #fff; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    button, label.btn {
+      font: inherit; color: #fff; background: #000; cursor: pointer;
+      border: 3px solid #444; padding: 6px 14px;
+    }
+    button:hover, label.btn:hover { border-color: #fff; }
+    #status { color: #888; min-height: 1.5em; text-align: center; }
+    pre { margin: 0; color: #888; max-width: 100%; overflow-x: auto; font-size: clamp(11px, 3.2vw, 15px); }
+    a { color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>CHIP-8</h1>
+  <canvas id="screen" width="64" height="32" tabindex="0"></canvas>
+  <div id="status">Loading…</div>
+
+  <div class="bar">
+    <button id="reset">Restart</button>
+    <label class="btn">Load a .ch8 ROM<input id="file" type="file" accept=".ch8,.c8" hidden></label>
+  </div>
+
+  <p style="margin:0">Space (or tap the screen) = jump in Dino Run</p>
+  <pre>CHIP-8 keypad      Keyboard
+1 2 3 C            1 2 3 4
+4 5 6 D      →     Q W E R   (A Z E R on AZERTY)
+7 8 9 E            A S D F   (Q S D F on AZERTY)
+A 0 B F            Z X C V   (W X C V on AZERTY)</pre>
+
+  <a href="https://github.com/u5398446195-cell/CHIP-8">Source code on GitHub</a>
+
+  <script>
+    // Physical keys (works on QWERTY and AZERTY), same mapping as window.rs
+    const KEYMAP = {
+      KeyX: 0x0, Digit1: 0x1, Digit2: 0x2, Digit3: 0x3,
+      KeyQ: 0x4, KeyW: 0x5, KeyE: 0x6, KeyA: 0x7,
+      KeyS: 0x8, KeyD: 0x9, KeyZ: 0xA, KeyC: 0xB,
+      Digit4: 0xC, KeyR: 0xD, KeyF: 0xE, KeyV: 0xF,
+      Space: 0x5,
+    };
+
+    const canvas = document.getElementById("screen");
+    const ctx = canvas.getContext("2d");
+    const status = document.getElementById("status");
+    const pressed = new Set();
+    let wasm, romBytes, crashed = false;
+
+    function loadRom(bytes) {
+      const max = wasm.rom_max_len();
+      if (bytes.length > max) { status.textContent = "ROM too big"; return; }
+      new Uint8Array(wasm.memory.buffer, wasm.rom_ptr(), bytes.length).set(bytes);
+      wasm.load(bytes.length);
+      romBytes = bytes;
+      crashed = false;
+      status.textContent = "Running";
+      canvas.focus();
+    }
+
+    function sendKeys() {
+      const down = new Array(16).fill(0);
+      for (const code of pressed) if (code in KEYMAP) down[KEYMAP[code]] = 1;
+      down.forEach((d, k) => wasm.set_key(k, d));
+    }
+
+    function draw() {
+      const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.pixels_ptr(), 64 * 32 * 4);
+      ctx.putImageData(new ImageData(px, 64, 32), 0, 0);
+    }
+
+    // 60 frames per second, whatever the screen refresh rate
+    const STEP = 1000 / 60;
+    let last = performance.now(), acc = 0;
+    function loop(now) {
+      acc += now - last; last = now;
+      if (acc > 250) acc = STEP;
+      try {
+        while (acc >= STEP && !crashed) { sendKeys(); wasm.frame(); acc -= STEP; }
+      } catch (e) {
+        crashed = true;
+        status.textContent = "The ROM crashed the emulator — press Restart";
+        console.error(e);
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code in KEYMAP) { pressed.add(e.code); e.preventDefault(); }
+    });
+    window.addEventListener("keyup", (e) => pressed.delete(e.code));
+    window.addEventListener("blur", () => pressed.clear());
+
+    // Touch / click on the screen = jump (key 5)
+    canvas.addEventListener("pointerdown", (e) => { pressed.add("Space"); canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointerup", () => pressed.delete("Space"));
+    canvas.addEventListener("pointercancel", () => pressed.delete("Space"));
+
+    document.getElementById("reset").onclick = () => romBytes && loadRom(romBytes);
+    document.getElementById("file").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (f) loadRom(new Uint8Array(await f.arrayBuffer()));
+    };
+
+    (async () => {
+      try {
+        const [bin, rom] = await Promise.all([
+          fetch("chip_8.wasm").then((r) => r.arrayBuffer()),
+          fetch("dinorun.ch8").then((r) => r.arrayBuffer()),
+        ]);
+        const { instance } = await WebAssembly.instantiate(bin, {});
+        wasm = instance.exports;
+        loadRom(new Uint8Array(rom));
+        requestAnimationFrame(loop);
+      } catch (e) {
+        status.textContent = "Could not start the emulator: " + e.message;
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>

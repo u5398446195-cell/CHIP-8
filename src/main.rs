@@ -1,8 +1,7 @@
 mod window;
-mod chip;
 
 use window::window;
-use crate::chip::Chipe;
+use chip_8::chip::Chipe;
 
 
 fn main(){
